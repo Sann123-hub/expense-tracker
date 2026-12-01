@@ -69,14 +69,21 @@ read, edit or delete their own records.
 
 ## Deployment
 
+Live: **app** <https://expense-tracker-web-five-eta.vercel.app> ·
+**API** <https://expense-tracker-api-gray-psi.vercel.app/api/health>.
+
 1. **Database** — create a free MongoDB Atlas cluster, allow network access (`0.0.0.0/0`),
    copy the connection string and create a database user.
-2. **Backend (Render)** — either apply the included `render.yaml` blueprint or create a Web
-   Service with root dir `backend`, build `npm ci`, start `npm start`, health check `/api/health`.
-   Env vars: `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL=https://<your-frontend-domain>`
-   (no trailing slash; several origins can be comma-separated).
-3. **Frontend (Vercel)** — root dir `frontend`, build `npm run build`, output `dist`
-   (`frontend/vercel.json` already encodes this). Env var:
-   `VITE_API_URL=https://<your-backend>.onrender.com/api`.
-   On Netlify use build `npm run build`, publish `frontend/dist`, same env var.
+2. **Backend (Vercel)** — deploy the `backend` directory as its own Vercel project. Vercel
+   detects the Express app exported from `server.js` and serves it as a single function.
+   Env vars: `MONGO_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_URL=https://<your-frontend-domain>`
+   (no trailing slash; several origins can be comma-separated), optional `DNS_SERVERS`.
+   When `process.env.VERCEL` is set the server skips `app.listen` and connects per request,
+   because a serverless instance is frozen between invocations and must not exit on a
+   transient database error.
+3. **Frontend (Vercel)** — deploy the `frontend` directory as a separate project. Build
+   `npm run build`, output `dist` (`frontend/vercel.json` already encodes this), and set
+   `VITE_API_URL=https://<your-api-host>/api` **at build time** — Vite inlines it into the bundle.
 4. Redeploy the backend after the frontend URL is known so CORS allows it.
+5. **Render alternative** — the included `render.yaml` blueprint (root dir `backend`, health
+   check `/api/health`) takes the same env vars if you prefer a long-running server there.

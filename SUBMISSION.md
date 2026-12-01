@@ -1,7 +1,10 @@
 # Task Submission — Authenticated Expense & Budget Tracker (Full-Stack)
 
-Paste the section below into **"Written response & implementation summary"**. The other
-fields need account access: GitHub repo URL and a live deployment URL.
+Paste the section below into **"Written response & implementation summary"**.
+
+- **Live project / deployment URL:** https://expense-tracker-web-five-eta.vercel.app
+- **API (health check):** https://expense-tracker-api-gray-psi.vercel.app/api/health
+- **GitHub repo or PR link:** _pending — repo not pushed yet_
 
 ---
 
@@ -58,6 +61,15 @@ record can't drift into a neighbouring month.
    already spent on — the bar should show the percentage and go red when over.
 4. Test isolation: register a second account in a private window and confirm it sees an empty
    dashboard. Requests with no token or a tampered token return 401.
+
+**Deployment.** Both tiers run on Vercel. The API is the Express app served as a single
+serverless function with `MONGO_URI`/`JWT_SECRET` in project env vars, and the SPA is a
+static Vite build with `VITE_API_URL` pointing at it. CORS is a strict allow-list: the
+deployed frontend origin is accepted and any other origin gets 403, which I confirmed against
+the live URLs. One deployment-specific bug had to be fixed: the server originally connected
+to MongoDB at boot and called `process.exit(1)` on failure, which kills a serverless function
+and left `/api/health` returning 503 — it now connects lazily per request with a cached
+promise and retries on the next request instead of exiting.
 
 **Known limitations.** There is no automated test suite yet — verification so far is through
 the API and browser flows. `npm run dev:memory` remains available for reviewers without

@@ -42,9 +42,31 @@ app.use(
 app.use(express.json({ limit: '100kb' }));
 
 app.get('/', (_req, res) => res.json({ status: 'ok' }));
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    try {
+      await connectDb();
+    } catch (e) {
+      console.error('Health check connect failed:', e.message);
+    }
+  }
   const dbUp = mongoose.connection.readyState === 1;
   res.status(dbUp ? 200 : 503).json({ status: dbUp ? 'ok' : 'degraded', db: dbUp });
+});
+
+// Connect per request instead of at boot: on a serverless host the process is
+// frozen between requests, so a connection opened at import time is not reliable.
+// The promise is cached for warm invocations and cleared on failure so the next
+// request retries rather than taking the whole process down.
+app.use('/api', async (_req, res, next) => {
+  if (mongoose.connection.readyState === 1) return next();
+  try {
+    await connectDb();
+    return next();
+  } catch (e) {
+    console.error('DB connection failed:', e.message);
+    return res.status(503).json({ message: 'Database unavailable' });
+  }
 });
 
 app.use('/api/auth', require('./routes/auth'));
@@ -90,30 +112,47 @@ async function prepareDns() {
   }
 }
 
-const server = prepareDns()
-  .then(() => mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 10000 }))
-  .then(() => {
-    console.log('MongoDB connected');
-    return app.listen(PORT, function () {
-      console.log(`API running on ${this.address().port}`);
-    });
-  })
-  .catch((e) => {
-    console.error('DB connection failed:', e.message);
-    process.exit(1);
-  });
-
-const shutdown = async (signal) => {
-  console.log(`${signal} received, shutting down`);
-  try {
-    const s = await server;
-    s.close();
-    await mongoose.disconnect();
-  } finally {
-    process.exit(0);
+let dbPromise = null;
+function connectDb() {
+  if (!dbPromise) {
+    dbPromise = prepareDns()
+      .then(() => mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 10000 }))
+      .then(() => console.log('MongoDB connected'))
+      .catch((e) => {
+        dbPromise = null;
+        throw e;
+      });
   }
-};
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+  return dbPromise;
+}
+
+// Vercel imports this module as the request handler; it must not open a listener
+// or exit the process. Running locally (or on Render) keeps the plain server.
+let server = null;
+if (!process.env.VERCEL) {
+  server = connectDb()
+    .then(() =>
+      app.listen(PORT, function () {
+        console.log(`API running on ${this.address().port}`);
+      })
+    )
+    .catch((e) => {
+      console.error('DB connection failed:', e.message);
+      process.exit(1);
+    });
+
+  const shutdown = async (signal) => {
+    console.log(`${signal} received, shutting down`);
+    try {
+      const s = await server;
+      if (s) s.close();
+      await mongoose.disconnect();
+    } finally {
+      process.exit(0);
+    }
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
 
 module.exports = app;
