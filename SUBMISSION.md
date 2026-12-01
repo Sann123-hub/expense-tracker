@@ -4,7 +4,7 @@ Paste the section below into **"Written response & implementation summary"**.
 
 - **Live project / deployment URL:** https://expense-tracker-web-five-eta.vercel.app
 - **API (health check):** https://expense-tracker-api-gray-psi.vercel.app/api/health
-- **GitHub repo or PR link:** _pending — repo not pushed yet_
+- **GitHub repo or PR link:** https://github.com/Sann123-hub/expense-tracker
 
 ---
 
